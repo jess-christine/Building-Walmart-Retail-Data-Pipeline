@@ -54,10 +54,11 @@ This project implements a modular ETL architecture that:
 
 The pipeline is organized into five core functional stages:
 
-[ PostgreSQL (grocery_sales) ]
-
-==> [ Extract ] ==> [ Transform ] ==> [ Aggregate ] ==> [ Load (CSV) ] ==> [ Validate ]
+```text
+[ PostgreSQL (grocery_sales) ] \
+                               ==> [ Extract ] ==> [ Transform ] ==> [ Aggregate ] ==> [ Load (CSV) ] ==> [ Validate ]
 [ Parquet (extra_data)      ] /
+```
 
 ### Pipeline Functions
 
