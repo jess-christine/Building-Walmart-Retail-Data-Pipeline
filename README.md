@@ -1,95 +1,108 @@
-# Building a Walmart Retail Data Pipeline
+# Retail Sales & Supply-Chain Data Pipeline
 
-An end-to-end ETL (Extract, Transform, Load) data pipeline built in Python to process and analyze Walmart's e-commerce and retail store sales data. The project merges relational database records with parquet-formatted complementary data to assess supply, demand, and monthly sales trends surrounding major public holidays.
+## Overview
+This repository contains an end-to-end Machine Learning Engineering pipeline for ingestion, transformation, store segmentation, and baseline forecasting of retail sales data across multiple store locations and departments. 
 
----
+The pipeline handles disparate data sources—combining relational database records (PostgreSQL) with binary storage files (Parquet)—and performs automated cleaning, store clustering, feature engineering, and model evaluation.
 
-## 📌 Project Overview
+Even with baseline results, this project demonstrates real-world ML engineering fundamentals: robust data extraction and transformation (ETL), leakage-free feature scaling, clustering-based segmentation, and structured diagnostic evaluation.
 
-With e-commerce representing over $80 billion in sales for Walmart, understanding sales fluctuations around key public holidays (e.g., Super Bowl, Labor Day, Thanksgiving, Christmas) is critical for supply chain planning. 
-
-This project implements a modular ETL architecture that:
-1. **Extracts** transactional grocery sales data from a PostgreSQL database and merges it with secondary macroeconomic and store metric data stored in Parquet format.
-2. **Transforms** raw dataset fields, handling missing values, standardizing dates, extracting monthly trends, and selecting key performance indicators.
-3. **Aggregates** sales metrics to evaluate average weekly sales on a per-month basis.
-4. **Loads** processed and aggregated datasets into standard CSV formats.
-5. **Validates** saved output files to ensure data pipeline integrity.
-
----
-
-## 🛠️ Data Architecture & Tech Stack
-
-* **Language**: Python 3.x
-* **Primary Libraries**: `pandas`, `os`, `pyarrow` / `fastparquet`
-* **Database / Input Formats**: PostgreSQL (`grocery_sales`), Parquet (`extra_data.parquet`)
-* **Environment**: Jupyter Notebook / Python Scripts
-
-### Data Sources & Schema
-
-#### 1. Primary Source: `grocery_sales` (PostgreSQL Table)
-| Field | Type | Description |
-| :--- | :--- | :--- |
-| `index` | Integer | Unique identifier for row merging |
-| `Store_ID` | Integer | Store identification number |
-| `Date` | String / Date | Specific week of sales (`YYYY-MM-DD`) |
-| `Dept` | Integer | Department number in each store |
-| `Weekly_Sales` | Float | Total sales recorded for the week |
-
-#### 2. Complementary Source: `extra_data.parquet`
-| Field | Type | Description |
-| :--- | :--- | :--- |
-| `index` | Integer | Primary key matching `grocery_sales` |
-| `IsHoliday` | Integer | Holiday flag (`1` if holiday week, `0` otherwise) |
-| `Temperature` | Float | Average temperature on the sale date |
-| `Fuel_Price` | Float | Regional cost of fuel |
-| `CPI` | Float | Prevailing Consumer Price Index |
-| `Unemployment` | Float | Regional unemployment rate |
-| `MarkDown1`–`4` | Float | Promotional markdown data |
-| `Size` | Integer | Store size footprint |
-| `Type` | String | Categorical store type based on size |
-
----
-
-## 🏗️ ETL Pipeline Architecture
-
-The pipeline is organized into five core functional stages:
-
-```text
-[ PostgreSQL (grocery_sales) ] \
-                               ==> [ Extract ] ==> [ Transform ] ==> [ Aggregate ] ==> [ Load (CSV) ] ==> [ Validate ]
-[ Parquet (extra_data)      ] /
 ```
 
-### Pipeline Functions
+## Project Architecture
 
-1. **`extract(store_data, extra_data_path)`**
-   * Reads parquet data and performs an inner merge with PostgreSQL store sales data on the key column `index`.
-2. **`transform(raw_data)`**
-   * Cleans merged data, converts date types to extract `Month`, filters required columns (`Store_ID`, `Month`, `Dept`, `IsHoliday`, `Weekly_Sales`, `CPI`, `Unemployment`), handles missing values, and formats numeric thresholds.
-3. **`avg_weekly_sales_per_month(clean_data)`**
-   * Groups transformed data by `Month` to compute the mean `Weekly_Sales`, rounded to 2 decimal places.
-4. **`load(full_data, full_data_file_path, agg_data, agg_data_file_path)`**
-   * Exports both cleaned detail dataset (`clean_data.csv`) and monthly aggregates (`agg_data.csv`) without dataframe index columns.
-5. **`validation(file_path)`**
-   * Verifies that target files exist in the designated output paths and checks for non-empty file contents.
+PostgreSQL Database (grocery_sales)  +  Parquet Data Store (extra_data.parquet)
+                                  |
+                                  v
+                       [ ETL Data Pipeline ]
+                       - Merge on Index
+                       - Null Imputation (Mean)
+                       - Date Transformation
+                       - Sales Threshold Filtering
+                                  |
+                                  v
+                      [ Clean Data Export ]
+               (clean_data.csv / agg_data.csv)
+                                  |
+                                  v
+                  [ Store Segmentation (K-Means) ]
+                       - Mean & Median Sales
+                       - Store Size Feature Scaling
+                                  |
+                                  v
+                 [ Predictive Modeling (XGBoost) ]
+                       - Log-Transformed Target
+                       - Train/Test Split Evaluation
+
+```
+## Data Dictionary
+
+| Variable | Source | Data Type | Description |
+| :--- | :--- | :--- | :--- |
+| `Store_ID` | PostgreSQL | Categorical / INT | Unique store identifier |
+| `Dept` | PostgreSQL | Categorical / INT | Department number within a store |
+| `Weekly_Sales` | PostgreSQL | Continuous / FLOAT | Target variable ($) |
+| `IsHoliday` | PostgreSQL | Boolean | Flag indicating holiday week |
+| `CPI` | Parquet | Continuous / FLOAT | Consumer Price Index |
+| `Unemployment` | Parquet | Continuous / FLOAT | Regional unemployment rate |
+| `Size` | PostgreSQL | Continuous / INT | Store footprint in square feet |
+| `Cluster_ID` | Engineered | Categorical / INT | K-Means assigned segment (0–N) |
+
+## Key Features
+
+* **Heterogeneous Data Ingestion:** Extracts tabular grocery sales data from PostgreSQL and merges it with complementary economic/promotional data from Parquet files.
+* **Robust Transformation Pipeline:**
+  * Imputes missing values (`CPI`, `Unemployment`, `Weekly_Sales`) using feature averages.
+  * Filters low-volume sales data (`Weekly_Sales > $10,000`) for data consistency.
+  * Computes aggregated monthly revenue metrics.
+* **Store Clustering & Feature Engineering:**
+  * Groups stores using K-Means clustering based on store size and historical sales distribution metrics.
+  * Adds engineered features such as cluster IDs and store-level statistical summaries.
+* **Baseline Modeling & Diagnostics:**
+  * Trains a gradient boosting regressor using log-transformed target variables (`log1p`).
+  * Reports regression metrics (MAE, RMSE) and feature importance rankings.
 
 ---
 
-## 📊 Sample Pipeline Output
+## Pipeline Execution & Output
 
-### Monthly Aggregated Sales Structure (`agg_data`)
+### 1. Data Cleaning & Aggregation
+Running the ETL stage ingests raw SQL and Parquet tables, resolves null values, and produces two consolidated data artifacts:
+* `clean_data.csv`: Granular dataset containing cleaned features (`Store_ID`, `Month`, `Dept`, `IsHoliday`, `Weekly_Sales`, `CPI`, `Unemployment`).
+* `agg_data.csv`: Aggregated monthly revenue and volume metrics used for macro-level trend inspection.
 
-| Month | Weekly_Sales |
-| :--- | :--- |
-| `1.0` | 33,174.18 |
-| `2.0` | 34,333.33 |
-| `...` | ... |
+### 2. Model Performance Summary
+* **Mean Absolute Error (MAE):** 758.93
+* **Root Mean Squared Error (RMSE):** 793.80
+
+### 3. Detailed Error Metric Analysis
+
+#### Mean Absolute Error (MAE) — 758.93
+* **Definition:** MAE calculates the average magnitude of absolute errors across all test predictions, weighting every individual deviation equally.
+* **Interpretation:** On average, the model's predicted weekly sales deviate from actual sales by **758.93**.
+* **Business Context:** Provides an intuitive baseline metric for operational planners to estimate expected cash-flow variance per store department.
+
+#### Root Mean Squared Error (RMSE) — 793.80
+* **Definition:** RMSE squares errors before averaging, penalizing larger deviations more heavily than smaller ones before scaling back to the original unit.
+* **Interpretation:** An RMSE of **$793.80** sits remarkably close to the MAE ($758.93), yielding a small delta of **~34.87**.
+* **Business Context:** The narrow gap between RMSE and MAE indicates that the prediction errors are uniformly distributed. The model does not suffer from extreme runaway outliers or severe prediction spikes, making it predictable for supply chain risk assessment.
 
 ---
 
-## 🚀 How to Run
+## Feature Importance Analysis
 
-1. **Clone the repository**:
-   ```bash
-   git clone [https://github.com/jess-christine/Building-Walmart-Retail-Data-Pipeline.git](https://github.com/jess-christine/Building-Walmart-Retail-Data-Pipeline.git)
-   cd Building-Walmart-Retail-Data-Pipeline
+| Feature | Importance Weight | Description |
+| :--- | :--- | :--- |
+| `Size` | **0.4838** | Physical square footage of store location |
+| `Cluster_ID` | **0.4519** | Segment assignment from K-Means clustering |
+| `Store` | **0.0642** | Store identifier index |
+| `Temperature` / `CPI` / `Fuel_Price` | **0.0000** | Macroeconomic and environmental factors |
+
+---
+
+## Key Insights & Diagnostic Observations
+
+* **Dominance of Structural Features:** Store physical capacity (`Size`) and store segment (`Cluster_ID`) account for over **93%** of the predictive weight in the baseline model.
+* **Macroeconomic Feature Impact:** External indicators such as `CPI`, `Unemployment`, and `Fuel_Price` show zero baseline feature importance, indicating that temporal lag features or interaction terms are needed to capture their correlation with sales dynamics.
+
+---
